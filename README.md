@@ -218,6 +218,49 @@ Browser <--SignalR-- ASP.NET <--AMQP-- RabbitMQ <--MQTT-- ESP32-CAM   (its fps /
 - "Offline" is decided by the fps heartbeat rather than by the `<img>`: a dead MJPEG stream
   usually just stops repainting without firing an error.
 
+## Autopilot (lesson 29 — HC-SR04 + SG90, the robot drives itself)
+
+Lesson 29 puts an ultrasonic rangefinder on a servo and lets the firmware drive: forward
+until the sonar sees something inside 30 cm, then stop, sweep 30–150° and turn toward the
+clearest angle. The dashboard shows what the sonar sees, warns before a wall, and holds the
+switch that hands the robot over (`dashboard/src/SonarPanel.tsx`).
+
+**This is the first time a command flows on something other than `commands.<device>.drive`:**
+
+- **`POST /api/robot/{device}/mode`** with body `{ "mode": "auto" }` or `{ "mode": "manual" }`
+  → routing key `commands.<device>.mode` → MQTT topic `commands/<device>/mode`. The `drive`
+  contract is untouched **on purpose**: the lesson-26 camera republishes its D-pad straight
+  into `drive` and knows nothing about modes, so its FPV page keeps working unchanged.
+- It answers **202** for the same reason `/drive` does, only more so — `auto` merely *asks*.
+  The firmware drops back to manual on its own if the broker goes away, if the tilt guard
+  trips repeatedly, or after three sweeps that find nowhere to go. What it actually did comes
+  back as the metric below, and the dashboard's switch follows that, not the click.
+
+Three more ordinary metrics, no schema or consumer change:
+
+- **`distance`** — centimetres ahead, on the 5 Hz telemetry timer. **`-1` means "no echo"**,
+  which is a *third state*, not "far away": an angled wall, a sofa, or a sensor that fell off
+  all look identical to a sonar. `useTelemetry` turns `-1` into `null`, the readout says
+  "no echo", and the sparkline leaves a gap rather than bridging it (`connectNulls={false}`).
+- **`mode`** — `0` manual / `1` autopilot, published only when it flips.
+- **`bearing`** — the servo angle the last sweep chose, `90` = straight ahead; also on change.
+
+Dashboard behaviour worth knowing:
+
+- **The proximity alert fires on the rising edge only** — once on the way in, re-armed only
+  after the robot backs off past 60 cm. At 5 readings a second a level-triggered alert would
+  beep continuously next to any wall, which is how an alert gets ignored. It beeps (WebAudio,
+  no asset), buzzes the gamepad, and raises a browser notification **only while the tab is
+  hidden**. "No echo" neither fires it nor re-arms it.
+- **Turning the autopilot ON is confirmed, turning it OFF is not.** A second click between a
+  person and stopping a moving robot is the wrong place for one.
+- **Any manual input takes the wheel back instantly** — a pad button, an arrow key, the
+  gamepad, or the camera's own D-pad. The firmware treats an incoming drive command as
+  "a human grabbed the wheel" and leaves autopilot silently.
+
+The simulator publishes none of these, so the panel reads "no echo" and the switch stays
+manual without the real robot.
+
 ## Where to extend next
 
 - `TelemetryConsumer.ParseReading` — the payload format (switch to JSON).

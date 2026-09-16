@@ -11,6 +11,7 @@ import {
 import { CameraPanel } from "./CameraPanel";
 import { CarModel } from "./CarModel";
 import { RobotControl } from "./RobotControl";
+import { SonarPanel } from "./SonarPanel";
 import { TiltGauge } from "./TiltGauge";
 import { useTelemetry, type ConnState } from "./useTelemetry";
 
@@ -27,12 +28,13 @@ const STATUS_TEXT: Record<ConnState, string> = {
 };
 
 export function App() {
-  const { state, pitch, roll, yaw, guard, history } = useTelemetry(API_URL, { device: DEVICE });
+  const { state, pitch, roll, yaw, guard, distance, autopilot, bearing, history, range } =
+    useTelemetry(API_URL, { device: DEVICE });
 
   return (
     <div className="app">
       <header className="app__header">
-        <h1>Robot — drive &amp; tilt</h1>
+        <h1>Robot — drive, tilt &amp; sonar</h1>
         <span className={`status status--${state}`}>
           <span className="status__dot" />
           {STATUS_TEXT[state]}
@@ -53,6 +55,17 @@ export function App() {
           {/* guard is the firmware's own tilt cutoff (lesson 22): while it's set the
               ESP32 ignores drive commands, so the pad says so instead of looking broken. */}
           <RobotControl blocked={guard === true} />
+
+          {/* Sonar readout and the autopilot switch (lesson 29). Directly under the pad
+              because it answers the question the pad raises — "how close am I?" — and
+              because handing the wheel over is a decision you make while watching it. */}
+          <SonarPanel
+            distance={distance}
+            autopilot={autopilot}
+            bearing={bearing}
+            range={range}
+            blocked={guard === true}
+          />
 
           <section className="gauges">
             <TiltGauge label="Pitch" angle={pitch} color={PITCH_COLOR} />

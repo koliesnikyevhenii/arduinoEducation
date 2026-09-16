@@ -14,7 +14,14 @@ public static class RobotEndpoints
     private static readonly HashSet<string> Allowed =
         new(StringComparer.OrdinalIgnoreCase) { "forward", "back", "left", "right", "stop" };
 
+    // Lesson 29's autopilot switch. Kept as its own allowlist on its own topic rather
+    // than two more words on /drive — see RobotCommandPublisher.PublishModeAsync.
+    private static readonly HashSet<string> AllowedModes =
+        new(StringComparer.OrdinalIgnoreCase) { "auto", "manual" };
+
     public record DriveRequest(string Command);
+
+    public record ModeRequest(string Mode);
 
     public static void MapRobotEndpoints(this IEndpointRouteBuilder app)
     {
@@ -37,6 +44,25 @@ public static class RobotEndpoints
             // may legitimately not act on it — the lesson-22 firmware ignores movement
             // commands while its tilt guard is tripped (it reports that as metric "guard").
             return Results.Accepted($"/api/robot/{device}/drive", new { device, command });
+        });
+
+        group.MapPost("/{device}/mode", async (
+            string device,
+            ModeRequest body,
+            RobotCommandPublisher publisher,
+            CancellationToken ct) =>
+        {
+            var mode = body.Mode?.Trim().ToLowerInvariant() ?? "";
+            if (!AllowedModes.Contains(mode))
+                return Results.BadRequest(
+                    new { error = $"mode must be one of: {string.Join(", ", AllowedModes)}" });
+
+            await publisher.PublishModeAsync(device, mode, ct);
+
+            // 202 for the same reason as /drive, and more so here: "auto" only asks. The
+            // firmware may refuse to stay in autopilot (broker lost, tilt guard, three
+            // blind scans in a row) and it reports what it actually did as metric "mode".
+            return Results.Accepted($"/api/robot/{device}/mode", new { device, mode });
         });
     }
 }

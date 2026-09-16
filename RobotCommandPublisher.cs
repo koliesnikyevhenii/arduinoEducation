@@ -9,6 +9,8 @@ namespace TelemetryApi.Messaging;
 /// the API sends a command into RabbitMQ, the MQTT plugin turns routing key
 /// <c>commands.&lt;device&gt;.drive</c> back into MQTT topic <c>commands/&lt;device&gt;/drive</c>,
 /// and the ESP32 firmware (lesson 21/22) — subscribed to it — drives the motors.
+/// Lesson 29 adds a second key in the same namespace, <c>commands.&lt;device&gt;.mode</c>,
+/// which switches the robot's own autopilot on and off.
 ///
 /// NOTE: this is command dispatch, not telemetry. It only publishes to the broker and
 /// never writes to PostgreSQL, so the "API is read-only for telemetry" rule still holds.
@@ -33,7 +35,21 @@ public sealed class RobotCommandPublisher : IAsyncDisposable
         _logger = logger;
     }
 
-    public async Task PublishDriveAsync(string device, string command, CancellationToken ct = default)
+    public Task PublishDriveAsync(string device, string command, CancellationToken ct = default) =>
+        PublishAsync($"commands.{device}.drive", command, ct);
+
+    /// <summary>
+    /// Hands the robot over to (or takes it back from) its own autopilot — lesson 29's
+    /// <c>commands/&lt;device&gt;/mode</c>, body <c>auto</c> or <c>manual</c>.
+    ///
+    /// Deliberately a *second* topic rather than two more words on <c>drive</c>: the
+    /// lesson-26 camera republishes its D-pad straight into <c>drive</c> and knows nothing
+    /// about modes, so leaving that contract alone keeps the FPV page working unchanged.
+    /// </summary>
+    public Task PublishModeAsync(string device, string mode, CancellationToken ct = default) =>
+        PublishAsync($"commands.{device}.mode", mode, ct);
+
+    private async Task PublishAsync(string routingKey, string payload, CancellationToken ct)
     {
         await _gate.WaitAsync(ct);
         try
@@ -42,8 +58,7 @@ public sealed class RobotCommandPublisher : IAsyncDisposable
 
             // Same exchange as telemetry (amq.topic), but a separate routing-key
             // namespace: commands.* — so the telemetry consumer (sensors.#) ignores it.
-            var routingKey = $"commands.{device}.drive";
-            var body = Encoding.UTF8.GetBytes(command);
+            var body = Encoding.UTF8.GetBytes(payload);
             var props = new BasicProperties { DeliveryMode = DeliveryModes.Transient };
 
             await _channel!.BasicPublishAsync(
@@ -54,7 +69,7 @@ public sealed class RobotCommandPublisher : IAsyncDisposable
                 body: body,
                 cancellationToken: ct);
 
-            _logger.LogInformation("Robot command -> {RoutingKey} = {Command}", routingKey, command);
+            _logger.LogInformation("Robot command -> {RoutingKey} = {Command}", routingKey, payload);
         }
         finally
         {

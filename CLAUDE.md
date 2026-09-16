@@ -19,7 +19,9 @@ Telemetry flow (device → us):
 and in parallel `TelemetryConsumer --SignalR--> React dashboard` (see `README.md:1`).
 
 Command flow (us → device):
-`Browser --HTTP--> RobotEndpoints --AMQP--> RabbitMQ --MQTT--> ESP32 --> TB6612FNG motors`.
+`Browser --HTTP--> RobotEndpoints --AMQP--> RabbitMQ --MQTT--> ESP32 --> TB6612FNG motors`,
+on two routing keys: `commands.<device>.drive` (a direction) and `commands.<device>.mode`
+(hand the wheel to the robot's own autopilot, lesson 29).
 
 The matching firmware lives in a **separate repo** (`../scatchesEsp/esp32-lessons`):
 lesson 19 = MQTT telemetry, lesson 20 = MPU6050 pitch/roll/yaw, lesson 21 = motor control,
@@ -30,9 +32,14 @@ needed for it, and two clients can drive the robot at once). The dashboard now s
 camera's feed inline (`dashboard/src/CameraPanel.tsx`): video comes straight from the board
 over MJPEG, while its `fps`/`rssi` ride the existing SignalR pipeline — still no API, broker
 or schema change.
-Metrics in play today: `temperature`, `humidity`, `pitch`, `roll`, `yaw`, `guard` from device
-`esp32`, plus `fps` and `rssi` from device `esp32cam` (the dashboard filters by device, so the
-camera's own metrics land in PostgreSQL but aren't charted).
+Lessons 27–29 add an **HC-SR04 rangefinder on an SG90 servo** to the same DevKit: 27 = the
+sensor alone, 28 = a sweeping sector, 29 = **autopilot** — the robot drives itself and the
+dashboard only decides *whether* it may (`SonarPanel.tsx`). Lesson 29 is the first thing
+that needed a new command path: `commands.<device>.mode`, next to the untouched `drive` one.
+Metrics in play today: `temperature`, `humidity`, `pitch`, `roll`, `yaw`, `guard`,
+`distance`, `mode`, `bearing` from device `esp32`, plus `fps` and `rssi` from device
+`esp32cam` (the dashboard filters by device, so the camera's own metrics land in PostgreSQL
+but aren't charted).
 
 This is a learning / pet project. Some production shortcuts are accepted on purpose and
 flagged below — don't "fix" them without checking intent.
@@ -55,7 +62,10 @@ flagged below — don't "fix" them without checking intent.
   also accepts a **game controller** via the browser Gamepad API (`useGamepad.ts`) — no
   extra dependency, and it funnels into the same command path as the on-screen pad.
   The camera feed is an `<img>` on the board's `:81/stream` (`CameraPanel.tsx`) — MJPEG in
-  an image element, so no video library and no CORS involved.
+  an image element, so no video library and no CORS involved. `SonarPanel.tsx` shows the
+  lesson-29 rangefinder and carries the autopilot switch; `useProximityAlert.ts` does the
+  beep / gamepad buzz / (hidden-tab only) browser notification when the robot closes on
+  something.
 
 ## Repo layout
 
@@ -108,8 +118,16 @@ the repo root without a matching `<Compile Remove>` / `<Content Remove>` in the 
 - **ALWAYS** broadcast to SignalR only *after* a successful DB write + ack, and never let a
   broadcast failure fail the message (it's already persisted/acked). (`TelemetryConsumer.cs`)
 - **NEVER** widen the robot command allowlist without updating the firmware. Only
-  `forward`/`back`/`left`/`right`/`stop` are accepted; anything else is a 400.
-  (`RobotEndpoints.cs`)
+  `forward`/`back`/`left`/`right`/`stop` are accepted on `/drive`, and only `auto`/`manual`
+  on `/mode`; anything else is a 400. (`RobotEndpoints.cs`)
+- **NEVER** fold the autopilot switch into the `/drive` allowlist. It is a second routing
+  key (`commands.<device>.mode`) precisely so the lesson-26 camera, which republishes its
+  D-pad into `commands/<device>/drive` and knows nothing about modes, keeps working
+  untouched. (`RobotCommandPublisher.cs`)
+- **NEVER** treat `distance == -1` as a distance. It is the firmware's "no echo" sentinel —
+  a third state meaning *unknown*, not *far*. An angled wall, a sofa and a detached sensor
+  all read the same. The dashboard maps it to `null` and leaves a gap in the chart.
+  (`useTelemetry.ts`)
 - **NEVER** treat a 202 from `/api/robot/*` as "the robot moved". It means the command
   reached the broker; the device is the authority and may decline (lesson-22 tilt guard).
   (`RobotEndpoints.cs`)
@@ -141,10 +159,18 @@ the repo root without a matching `<Compile Remove>` / `<Content Remove>` in the 
   device is ignoring drive commands. An *event*, so the device publishes it only when it
   flips (not on the 5 Hz angle timer); the dashboard latches the last value and keeps it out
   of the chart history. Needs no special backend handling — it's just another number.
+- **`distance` / `mode` / `bearing`** — lesson-29 metrics. `distance` is centimetres
+  straight ahead on the 5 Hz timer, with **`-1` = "no echo"** (see the constraint above);
+  `mode` is `0` manual / `1` autopilot and `bearing` is the servo angle the last sweep
+  picked (`90` = straight) — both published only on change, like `guard`.
 - **Command routing key** — `commands.<device>.drive`, body a bare word
   (`forward`/`back`/`left`/`right`/`stop`). Published by `RobotCommandPublisher` into
   `amq.topic`; the MQTT plugin delivers it to the ESP32's `commands/<device>/drive`
   subscription. Separate namespace from `sensors.#`. (`RobotCommandPublisher.cs`)
+- **Mode routing key** — `commands.<device>.mode`, body `auto` or `manual`: hands the robot
+  over to its own autopilot (lesson 29) or takes it back. A 202 here means even less than on
+  `/drive` — the device may decline to stay in autopilot and reports the truth as `mode`.
+  (`RobotCommandPublisher.cs`, `RobotEndpoints.cs`)
 
 ## Running locally
 
