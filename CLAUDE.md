@@ -132,7 +132,11 @@ Home-server state (as of 2026-12-12):
 - **Pending:** (1) reflash both boards — local `secrets.h` already points
   `MQTT_BROKER_IP` at `192.168.0.25`, but the boards still carry the old `192.168.0.7`;
   (2) a DHCP reservation for `192.168.0.25`, and ideally the camera, on the router;
-  (3) make `robot.home` / `robot.rabbitmq` resolve on clients (hosts file or router DNS).
+  (3) make `robot.home` / `robot.rabbitmq` / `portainer.home` resolve on clients — the dev
+  PC's hosts file has the first two, `portainer.home` still has to be added (admin shell);
+  phones need router DNS; (4) optional: `remote-up.sh` never pulls newer images
+  (Caddy, Portainer, RabbitMQ, Postgres) — add an opt-in pull step, with Postgres pinned to
+  its major version.
 - Gotchas met: `firmware/include/secrets.h` is git-ignored and was lost once when
   `firmware/` was recreated — check it exists before flashing or deploying. SSH uses the
   key `~/.ssh/koleso_ed25519`; `sudo` on the box needs the user's password, so anything
