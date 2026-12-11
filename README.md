@@ -110,7 +110,9 @@ under device id `esp32cam`, and it republishes its FPV page's D-pad into the sam
 ├── SensorReading.cs       entity
 ├── TelemetryDbContext.cs  DbContext + (device_id, recorded_at) index
 ├── Migrations/            EF Core migrations (applied on startup)
-├── docker-compose.yml     RabbitMQ (+ management, mqtt plugins) and PostgreSQL
+├── docker-compose.yml     dev infra: RabbitMQ (+ management, mqtt plugins) and PostgreSQL
+├── Dockerfile             API image (used by deploy/)
+├── deploy/                always-on server stack: compose, setup + deploy scripts
 ├── dashboard/             React + Vite + TypeScript dashboard
 ├── simulator/             .NET console app that fakes the ESP32 over MQTT
 └── firmware/              PlatformIO project for both boards
@@ -210,6 +212,53 @@ commands, and it doesn't publish sonar, guard or camera metrics.
    several boards connected, set `upload_port` in `platformio.ini`.
 4. The camera prints its IP on the serial monitor. Open `http://<cam-ip>/` for the
    stand-alone FPV page, or set that address in the dashboard's camera panel.
+
+---
+
+## Always-on home server
+
+The steps above are for development. To have the robot drivable any time, without a dev
+PC running, the whole stack also runs on a small always-on Linux box (Debian 13 here) from
+`deploy/`:
+
+```mermaid
+flowchart LR
+    B["Phone / laptop browser"] -- ":80" --> N["nginx<br/>dashboard + reverse proxy"]
+    N -- "/api, /hub" --> A["API container"]
+    E["ESP32 robot + camera"] -- "MQTT :1883" --> R[("RabbitMQ")]
+    A --- R
+    A --- P[("PostgreSQL")]
+```
+
+- **One origin.** nginx serves the built dashboard and proxies `/api` and the SignalR
+  WebSocket `/hub` to the API container, so the browser never makes a cross-origin call
+  and the API's CORS policy stays dev-only.
+- **Only what devices and people need is exposed:** port 80 (dashboard), 1883 (MQTT) and
+  15672 (RabbitMQ UI). PostgreSQL and AMQP stay on the internal Docker network.
+- **Real credentials.** The broker has its own admin user, which the API uses, and a
+  separate device user. Passwords are generated on first deploy into a server-side `.env`
+  that never leaves the box. The device user is read from `firmware/include/secrets.h`, so
+  the firmware and the broker can't drift apart.
+- **Survives reboots and crashes:** `restart: unless-stopped` everywhere, Docker enabled at
+  boot, sleep disabled, and data on named volumes.
+
+**One-time server setup:** give the server a fixed IP (a DHCP reservation on the router),
+then:
+
+```bash
+scp deploy/server-setup.sh koleso:/tmp/
+ssh -t koleso sudo bash /tmp/server-setup.sh     # Docker Engine + compose, no sleep
+```
+
+**Deploy and update** from the dev PC (Git Bash). This ships the committed tree and rebuilds:
+
+```bash
+deploy/deploy.sh            # ssh host "koleso" by default
+```
+
+Then point the boards at the server: in `firmware/include/secrets.h` set
+`MQTT_BROKER_IP` to the server's address and reflash both boards (`pio run -e robot -t upload`
+and `pio run -e camera -t upload`). The dashboard is at `http://<server-ip>/`.
 
 ---
 

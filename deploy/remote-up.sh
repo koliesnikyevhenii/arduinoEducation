@@ -1,6 +1,9 @@
 # Runs ON THE SERVER, piped in by deploy.sh (which prepends MQTT_USER / MQTT_PASS).
 # Expects the freshly unpacked sources in ~/robot/src. Not meant to be run by hand.
 set -euo pipefail
+# Harmless on Linux; stops Git Bash from rewriting `-p /` into a Windows path when
+# this script is test-run on a Windows dev box against Docker Desktop.
+export MSYS_NO_PATHCONV=1
 
 BASE="$HOME/robot"
 cd "$BASE"

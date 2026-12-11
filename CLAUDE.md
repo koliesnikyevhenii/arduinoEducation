@@ -105,6 +105,15 @@ Three subfolders, all **excluded from the Web SDK's globbing** in `TelemetryApi.
   output is large). Build: `cd firmware && pio run` (`pio` is at
   `~/.platformio/penv/Scripts/pio.exe` if not on `PATH`).
 
+Deployment (not part of the dev loop): `Dockerfile` (API image) and `deploy/` — the always-on
+home-server stack (`deploy/compose.yaml`: RabbitMQ, Postgres, API, and the dashboard built
+into nginx, which proxies `/api` + `/hub` so the browser is same-origin and the dev-only
+CORS policy is untouched). The server is Debian 13 at ssh host `koleso`, `192.168.0.25`.
+`deploy/deploy.sh` ships `git archive HEAD` (committed code only) to `~/robot/src` and runs
+`deploy/remote-up.sh` there; the server's passwords live only in `~/robot/.env` on the box;
+the boards' MQTT user is read from `firmware/include/secrets.h`. Files parsed on Linux are
+pinned to LF in `.gitattributes`, so keep new scripts/configs under those patterns.
+
 **NEVER** add another `.cs` project — or any large asset folder like `node_modules` — under
 the repo root without a matching `<Compile Remove>` / `<Content Remove>` in the API csproj.
 
