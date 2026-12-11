@@ -113,6 +113,7 @@ under device id `esp32cam`, and it republishes its FPV page's D-pad into the sam
 ├── docker-compose.yml     dev infra: RabbitMQ (+ management, mqtt plugins) and PostgreSQL
 ├── Dockerfile             API image (used by deploy/)
 ├── deploy/                always-on server stack: compose, setup + deploy scripts
+│   └── edge/              Caddy edge proxy shared by all sites on the server
 ├── dashboard/             React + Vite + TypeScript dashboard
 ├── simulator/             .NET console app that fakes the ESP32 over MQTT
 └── firmware/              PlatformIO project for both boards
@@ -223,7 +224,9 @@ PC running, the whole stack also runs on a small always-on Linux box (Debian 13 
 
 ```mermaid
 flowchart LR
-    B["Phone / laptop browser"] -- ":80" --> N["nginx<br/>dashboard + reverse proxy"]
+    B["Phone / laptop browser"] -- "robot.home :80" --> C["Caddy edge proxy<br/>routes by host name"]
+    C --> N["nginx<br/>dashboard + reverse proxy"]
+    C -- "robot.rabbitmq" --> R
     N -- "/api, /hub" --> A["API container"]
     E["ESP32 robot + camera"] -- "MQTT :1883" --> R[("RabbitMQ")]
     A --- R
@@ -233,7 +236,12 @@ flowchart LR
 - **One origin.** nginx serves the built dashboard and proxies `/api` and the SignalR
   WebSocket `/hub` to the API container, so the browser never makes a cross-origin call
   and the API's CORS policy stays dev-only.
-- **Only what devices and people need is exposed:** port 80 (dashboard), 1883 (MQTT) and
+- **Room for more sites.** A shared **Caddy** edge proxy (`deploy/edge`, its own compose
+  project) owns port 80 and routes by host name: `http://robot.home` → dashboard,
+  `http://robot.rabbitmq` → RabbitMQ UI. Another site joins the `edge` Docker network and
+  adds one file to `sites/`. The names need to resolve to the server, via router DNS or the
+  hosts file of each client.
+- **Only what devices and people need is exposed:** port 80 (Caddy), 1883 (MQTT) and
   15672 (RabbitMQ UI). PostgreSQL and AMQP stay on the internal Docker network.
 - **Real credentials.** The broker has its own admin user, which the API uses, and a
   separate device user. Passwords are generated on first deploy into a server-side `.env`
@@ -258,7 +266,8 @@ deploy/deploy.sh            # ssh host "koleso" by default
 
 Then point the boards at the server: in `firmware/include/secrets.h` set
 `MQTT_BROKER_IP` to the server's address and reflash both boards (`pio run -e robot -t upload`
-and `pio run -e camera -t upload`). The dashboard is at `http://<server-ip>/`.
+and `pio run -e camera -t upload`). The dashboard is at `http://robot.home/` (or
+`http://<server-ip>/`), the broker UI at `http://robot.rabbitmq/`.
 
 ---
 

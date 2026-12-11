@@ -111,6 +111,10 @@ into nginx, which proxies `/api` + `/hub` so the browser is same-origin and the 
 CORS policy is untouched). The server is Debian 13 at ssh host `koleso`, `192.168.0.25`.
 `deploy/deploy.sh` ships `git archive HEAD` (committed code only) to `~/robot/src` and runs
 `deploy/remote-up.sh` there; the server's passwords live only in `~/robot/.env` on the box;
+port 80 belongs to the shared **Caddy edge proxy** (`deploy/edge`, compose project `edge`,
+config copied to `~/edge/conf`), which routes `robot.home` → `robot-dashboard` and
+`robot.rabbitmq` → `robot-rabbitmq` over the external `edge` network — never publish port
+80 from a site's own compose file; add a `deploy/edge/sites/<site>.caddy` instead;
 the boards' MQTT user is read from `firmware/include/secrets.h`. Files parsed on Linux are
 pinned to LF in `.gitattributes`, so keep new scripts/configs under those patterns.
 
