@@ -1,0 +1,14 @@
+# API image build context — only the .NET project at the repo root is needed.
+.git/
+.vs/
+.claude/
+.github/
+**/bin/
+**/obj/
+dashboard/
+firmware/
+simulator/
+deploy/
+rabbitmq/
+.env
+*.user

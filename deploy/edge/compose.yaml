@@ -1,0 +1,30 @@
+# Edge proxy for the home server: ONE Caddy that owns port 80 and routes by host name to
+# every site on the box. Separate compose project ("edge") so it outlives any single site.
+#
+# Each site joins the external network "edge" and drops a <site>.caddy file into
+# ~/edge/conf/sites/ on the server (deploy/remote-up.sh does that for the robot).
+# Config lives in ~/edge/conf, outside any site's source tree, so redeploying a site
+# (which wipes ~/robot/src) never pulls the config out from under a running Caddy.
+
+name: edge
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+    volumes:
+      - ${HOME}/edge/conf:/etc/caddy:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      - edge
+
+networks:
+  edge:
+    name: edge
+
+volumes:
+  caddy_data:
+  caddy_config:
