@@ -24,7 +24,9 @@ compose() { docker compose --env-file "$BASE/.env" -f "$BASE/src/deploy/compose.
 compose up -d --build --remove-orphans
 
 # The boards' MQTT user — same credentials as firmware/include/secrets.h.
-rmq() { compose exec -T rabbitmq rabbitmqctl -q "$@"; }
+# </dev/null: this script itself arrives on stdin (ssh ... bash -s), and `exec` would
+# otherwise swallow the rest of it.
+rmq() { compose exec -T rabbitmq rabbitmqctl -q "$@" </dev/null; }
 if rmq list_users | awk '{print $1}' | grep -qx "$MQTT_USER"; then
   rmq change_password "$MQTT_USER" "$MQTT_PASS" >/dev/null
 else
