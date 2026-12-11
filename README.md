@@ -241,6 +241,9 @@ flowchart LR
   `http://robot.rabbitmq` → RabbitMQ UI. Another site joins the `edge` Docker network and
   adds one file to `sites/`. The names need to resolve to the server, via router DNS or the
   hosts file of each client.
+- **Portainer** (also in `deploy/edge`) at `http://portainer.home` gives a web UI for every
+  container on the box: logs, restarts and stats. Its admin password is generated on the
+  server (`~/edge/portainer_admin_password`, login `admin`).
 - **Only what devices and people need is exposed:** port 80 (Caddy), 1883 (MQTT) and
   15672 (RabbitMQ UI). PostgreSQL and AMQP stay on the internal Docker network.
 - **Real credentials.** The broker has its own admin user, which the API uses, and a

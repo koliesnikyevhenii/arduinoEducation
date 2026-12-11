@@ -114,7 +114,10 @@ CORS policy is untouched). The server is Debian 13 at ssh host `koleso`, `192.16
 port 80 belongs to the shared **Caddy edge proxy** (`deploy/edge`, compose project `edge`,
 config copied to `~/edge/conf`), which routes `robot.home` → `robot-dashboard` and
 `robot.rabbitmq` → `robot-rabbitmq` over the external `edge` network — never publish port
-80 from a site's own compose file; add a `deploy/edge/sites/<site>.caddy` instead;
+80 from a site's own compose file; add a `deploy/edge/sites/<site>.caddy` instead. The edge
+stack also runs **Portainer** (`http://portainer.home`, login `admin`, first-start password
+in `~/edge/portainer_admin_password` on the box). It mounts the docker socket (= root), so
+it stays LAN-only;
 the boards' MQTT user is read from `firmware/include/secrets.h`. Files parsed on Linux are
 pinned to LF in `.gitattributes`, so keep new scripts/configs under those patterns.
 

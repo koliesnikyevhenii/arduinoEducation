@@ -8,10 +8,11 @@ export MSYS_NO_PATHCONV=1
 BASE="$HOME/robot"
 cd "$BASE"
 
+gen() { head -c 32 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | cut -c1-24; }
+
 # First deploy: create the server .env with random passwords. Kept outside src/ so a
 # redeploy (which wipes src/) never touches it.
 if [[ ! -f .env ]]; then
-  gen() { head -c 32 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | cut -c1-24; }
   sed -e "s/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=$(gen)/" \
       -e "s/^RABBITMQ_ADMIN_PASS=.*/RABBITMQ_ADMIN_PASS=$(gen)/" \
       src/deploy/.env.example > .env
@@ -23,7 +24,12 @@ fi
 # cp (not rm + cp) keeps the files' inodes, so Caddy's bind mount sees the new content.
 mkdir -p "$HOME/edge/conf/sites"
 cp src/deploy/edge/Caddyfile "$HOME/edge/conf/Caddyfile"
-cp src/deploy/edge/sites/robot.caddy "$HOME/edge/conf/sites/robot.caddy"
+cp src/deploy/edge/sites/*.caddy "$HOME/edge/conf/sites/"
+# Portainer's first-start admin password (login: admin). Only read on its first start.
+if [[ ! -f "$HOME/edge/portainer_admin_password" ]]; then
+  (umask 077; gen > "$HOME/edge/portainer_admin_password")
+  echo "created $HOME/edge/portainer_admin_password"
+fi
 docker compose -f "$BASE/src/deploy/edge/compose.yaml" up -d --remove-orphans
 
 compose() { docker compose --env-file "$BASE/.env" -f "$BASE/src/deploy/compose.yaml" "$@"; }
