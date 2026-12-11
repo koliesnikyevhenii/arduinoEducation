@@ -118,6 +118,24 @@ config copied to `~/edge/conf`), which routes `robot.home` → `robot-dashboard`
 the boards' MQTT user is read from `firmware/include/secrets.h`. Files parsed on Linux are
 pinned to LF in `.gitattributes`, so keep new scripts/configs under those patterns.
 
+Home-server state (as of 2026-12-12):
+- **Live:** the full stack plus Caddy is deployed and verified end to end (MQTT as `esp` →
+  DB → API through Caddy). The dashboard is at `http://robot.home` / `http://192.168.0.25`
+  and the RabbitMQ UI at `http://robot.rabbitmq` (`admin`, password in `~/robot/.env` on the
+  box). Docker starts on boot, every container is `unless-stopped`, and sleep is masked.
+- **Telemetry is persisted** in the server's Postgres (`pgdata` volume) with **no
+  retention** — roughly 20 rows/s while the robot is on. It starts empty apart from a few
+  simulator test rows (`kitchen`/`livingroom`); the dev PC's local DB was not migrated.
+- **Pending:** (1) reflash both boards — local `secrets.h` already points
+  `MQTT_BROKER_IP` at `192.168.0.25`, but the boards still carry the old `192.168.0.7`;
+  (2) a DHCP reservation for `192.168.0.25`, and ideally the camera, on the router;
+  (3) make `robot.home` / `robot.rabbitmq` resolve on clients (hosts file or router DNS).
+- Gotchas met: `firmware/include/secrets.h` is git-ignored and was lost once when
+  `firmware/` was recreated — check it exists before flashing or deploying. SSH uses the
+  key `~/.ssh/koleso_ed25519`; `sudo` on the box needs the user's password, so anything
+  root-only (e.g. `deploy/server-setup.sh`) is run by the user via `ssh -t`.
+  The box's hostname is `koleso-2`.
+
 **NEVER** add another `.cs` project — or any large asset folder like `node_modules` — under
 the repo root without a matching `<Compile Remove>` / `<Content Remove>` in the API csproj.
 
