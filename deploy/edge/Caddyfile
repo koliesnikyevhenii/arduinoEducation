@@ -1,0 +1,7 @@
+# Home-server edge proxy. Plain HTTP on the LAN: no ACME certificates, no HTTPS redirects.
+# Sites are declared one file each in sites/ (copied to ~/edge/conf/sites on the server).
+{
+	auto_https off
+}
+
+import /etc/caddy/sites/*.caddy

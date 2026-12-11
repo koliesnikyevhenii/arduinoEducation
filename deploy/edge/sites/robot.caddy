@@ -1,0 +1,13 @@
+# Robot project. Upstreams are network aliases on the shared "edge" network
+# (see deploy/compose.yaml). WebSockets (SignalR /hub) pass through reverse_proxy as is.
+
+# Dashboard (nginx in front of the API). The bare IP keeps working for devices that
+# don't resolve the .home name.
+http://robot.home, http://192.168.0.25 {
+	reverse_proxy robot-dashboard:80
+}
+
+# RabbitMQ management UI.
+http://robot.rabbitmq {
+	reverse_proxy robot-rabbitmq:15672
+}

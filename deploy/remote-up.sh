@@ -19,9 +19,20 @@ if [[ ! -f .env ]]; then
   echo "created $BASE/.env with random passwords"
 fi
 
+# Edge proxy first: it owns port 80 and creates the shared "edge" network.
+# cp (not rm + cp) keeps the files' inodes, so Caddy's bind mount sees the new content.
+mkdir -p "$HOME/edge/conf/sites"
+cp src/deploy/edge/Caddyfile "$HOME/edge/conf/Caddyfile"
+cp src/deploy/edge/sites/robot.caddy "$HOME/edge/conf/sites/robot.caddy"
+docker compose -f "$BASE/src/deploy/edge/compose.yaml" up -d --remove-orphans
+
 compose() { docker compose --env-file "$BASE/.env" -f "$BASE/src/deploy/compose.yaml" "$@"; }
 
 compose up -d --build --remove-orphans
+
+# Pick up Caddyfile / site changes without dropping connections.
+docker compose -f "$BASE/src/deploy/edge/compose.yaml" exec -T caddy \
+  caddy reload --config /etc/caddy/Caddyfile </dev/null
 
 # The boards' MQTT user — same credentials as firmware/include/secrets.h.
 # </dev/null: this script itself arrives on stdin (ssh ... bash -s), and `exec` would
@@ -39,10 +50,9 @@ rmq set_permissions -p / "$MQTT_USER" ".*" ".*" ".*" >/dev/null
 docker image prune -f >/dev/null
 
 compose ps
-HTTP_PORT="$(sed -n 's/^HTTP_PORT=//p' .env)"
-echo -n "API check: "
+echo -n "API check (through Caddy, Host: robot.home): "
 for _ in $(seq 1 30); do
-  if curl -fsS "http://localhost:${HTTP_PORT:-80}/api/telemetry/devices"; then echo; exit 0; fi
+  if curl -fsS -H 'Host: robot.home' http://localhost/api/telemetry/devices; then echo; exit 0; fi
   sleep 2
 done
 echo "API did not answer within 60 s — see: docker compose -p robot logs api" >&2
