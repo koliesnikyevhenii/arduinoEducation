@@ -1,0 +1,85 @@
+# Always-on home-server stack: broker + database + API + dashboard.
+#
+#   cp .env.example .env   # then fill in the passwords (deploy.sh does this for you)
+#   docker compose up -d --build
+#
+# Differences from the dev docker-compose.yml at the repo root:
+#   - the API and the dashboard run in containers too (nginx serves the dashboard and
+#     proxies /api + /hub, so everything is one origin on port 80);
+#   - RabbitMQ has its own admin user (no guest — guest only works from localhost, and the
+#     API now connects from another container) and a volume, so users and the durable
+#     telemetry queue survive restarts;
+#   - Postgres and AMQP are NOT published to the LAN, only MQTT, the dashboard and the
+#     RabbitMQ management UI are;
+#   - everything restarts by itself (after a crash and after the server reboots).
+
+name: robot
+
+services:
+  rabbitmq:
+    image: rabbitmq:4-management
+    # Fixed hostname: RabbitMQ keeps its data under a node-name-based directory,
+    # so a random container hostname would "lose" users and queues on recreate.
+    hostname: rabbitmq
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_ADMIN_USER}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_ADMIN_PASS}
+    ports:
+      - "${MQTT_PORT:-1883}:1883"           # MQTT — the ESP32 boards connect here
+      - "${RABBIT_UI_PORT:-15672}:15672"    # management UI
+    volumes:
+      - ../rabbitmq/enabled_plugins:/etc/rabbitmq/enabled_plugins:ro
+      - rabbitdata:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+      start_period: 20s
+
+  postgres:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-telemetry}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d ${POSTGRES_DB:-telemetry}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  api:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    environment:
+      ConnectionStrings__Postgres: "Host=postgres;Port=5432;Database=${POSTGRES_DB:-telemetry};Username=postgres;Password=${POSTGRES_PASSWORD}"
+      RabbitMq__Host: rabbitmq
+      RabbitMq__User: ${RABBITMQ_ADMIN_USER}
+      RabbitMq__Password: ${RABBITMQ_ADMIN_PASS}
+
+  dashboard:
+    build:
+      context: ../dashboard
+      args:
+        VITE_CAM_URL: ${CAM_URL:-http://192.168.0.12}
+        VITE_PAD_INVERT: ${PAD_INVERT:-true}
+    restart: unless-stopped
+    depends_on:
+      - api
+    ports:
+      - "${HTTP_PORT:-80}:80"
+
+volumes:
+  pgdata:
+  rabbitdata:
