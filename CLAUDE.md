@@ -16,14 +16,17 @@ commands flow the other way, browser → API → broker → ESP32 → motors.
 
 Telemetry flow (device → us):
 `ESP32 --MQTT--> RabbitMQ (mqtt plugin) --AMQP--> TelemetryConsumer --> PostgreSQL`,
-and in parallel `TelemetryConsumer --SignalR--> React dashboard` (see `README.md:1`).
+and in parallel `TelemetryConsumer --SignalR--> React dashboard` (see the Architecture section of `README.md`).
 
 Command flow (us → device):
-`Browser --HTTP--> RobotEndpoints --AMQP--> RabbitMQ --MQTT--> ESP32 --> TB6612FNG motors`,
+`Browser --HTTP--> RobotEndpoints --AMQP--> RabbitMQ --MQTT--> ESP32 --> motor driver`
+(Cytron MDD10A since lesson 30; TB6612FNG before),
 on two routing keys: `commands.<device>.drive` (a direction) and `commands.<device>.mode`
 (hand the wheel to the robot's own autopilot, lesson 29).
 
-The matching firmware lives in a **separate repo** (`../scatchesEsp/esp32-lessons`):
+The **current** firmware for both boards is vendored in `firmware/` (PlatformIO, envs
+`robot` = lesson 30 and `camera` = lesson 26; see the layout below). Its upstream, with the whole
+lesson history, is a **separate repo** (`../scatchesEsp/esp32-lessons`):
 lesson 19 = MQTT telemetry, lesson 20 = MPU6050 pitch/roll/yaw, lesson 21 = motor control,
 lesson 22 = both at once (drive + tilt in one sketch, plus a device-side tilt cutoff);
 lessons 23–26 = **ESP32-S3-CAM** (a second board — HW-679, ESP32-S3-WROOM-1-N16R8: MJPEG video, then an FPV page that
@@ -36,6 +39,8 @@ Lessons 27–29 add an **HC-SR04 rangefinder on an SG90 servo** to the same DevK
 sensor alone, 28 = a sweeping sector, 29 = **autopilot** — the robot drives itself and the
 dashboard only decides *whether* it may (`SonarPanel.tsx`). Lesson 29 is the first thing
 that needed a new command path: `commands.<device>.mode`, next to the untouched `drive` one.
+Lesson 30 = lesson 29 with the motor driver swapped (TB6612FNG → Cytron MDD10A); topics,
+payloads and metrics are identical, so it needed **no backend or dashboard change**.
 Metrics in play today: `temperature`, `humidity`, `pitch`, `roll`, `yaw`, `guard`,
 `distance`, `mode`, `bearing` from device `esp32`, plus `fps` and `rssi` from device
 `esp32cam` (the dashboard filters by device, so the camera's own metrics land in PostgreSQL
@@ -82,7 +87,7 @@ namespace instead of directory:
 
 `Program.cs` is the composition root.
 
-Two subfolders, both **excluded from the Web SDK's globbing** in `TelemetryApi.csproj`:
+Three subfolders, all **excluded from the Web SDK's globbing** in `TelemetryApi.csproj`:
 
 - **`simulator/`** — a standalone console project (`TelemetrySimulator.csproj`) that publishes
   fake telemetry over MQTT. The API is a `Microsoft.NET.Sdk.Web` project at the repo root and
@@ -90,12 +95,25 @@ Two subfolders, both **excluded from the Web SDK's globbing** in `TelemetryApi.c
   methods from colliding.
 - **`dashboard/`** — the React app. No `.cs`, but its `node_modules/`/`dist/` are removed from
   the SDK's `Content`/`None` globs so the build doesn't scan them.
+- **`firmware/`** — a PlatformIO project (C++, not .NET) with the two sketches that talk to
+  this backend: `src/robot/lesson30_autopilot_mdd10.cpp` (ESP32 DevKit, env `robot`) and
+  `src/camera/lesson26_fpv_robot.cpp` (ESP32-S3-CAM, env `camera`), plus `include/pins.h`.
+  They are **snapshots** of the upstream lessons repo. When syncing from upstream, copy the
+  committed files and re-apply the one local difference: credentials come from
+  `include/secrets.h` (macros `WIFI_SSID`, `WIFI_PASS`, `MQTT_BROKER_IP`, `MQTT_USERNAME`,
+  `MQTT_PASSWORD`) instead of string literals. Removed from `Content`/`None` (its `.pio/` build
+  output is large). Build: `cd firmware && pio run` (`pio` is at
+  `~/.platformio/penv/Scripts/pio.exe` if not on `PATH`).
 
 **NEVER** add another `.cs` project — or any large asset folder like `node_modules` — under
 the repo root without a matching `<Compile Remove>` / `<Content Remove>` in the API csproj.
 
 ## Hard constraints
 
+- **NEVER** commit Wi-Fi or broker credentials. This GitHub repo is **public**. Firmware reads
+  them from `firmware/include/secrets.h`, which is git-ignored, with a committed
+  `secrets.example.h` template. The upstream lessons repo still has them inline, so scrub
+  them on every sync.
 - **ALWAYS** set `SensorReading.RecordedAt` to UTC (`DateTimeKind.Utc`). Postgres
   `timestamptz` + Npgsql throw at runtime otherwise. (`SensorReading.cs:19`)
 - **NEVER** add telemetry write endpoints to the API. Sensor-reading writes come only from
@@ -174,9 +192,12 @@ the repo root without a matching `<Compile Remove>` / `<Content Remove>` in the 
 
 ## Running locally
 
-See `README.md` for the up-to-date commands (`docker compose up -d`, then `dotnet ef
-migrations add Initial` once, then `dotnet run`; `cd simulator && dotnet run` to generate
-fake telemetry without hardware; and `cd dashboard && npm install && npm run dev` for the
-live dashboard at `http://localhost:5173`). The dashboard reads the API base URL from
-`dashboard/.env` (`VITE_API_URL`, default `http://localhost:54344`). Don't duplicate those
-steps here.
+See `README.md` (*Getting started*) for the up-to-date commands: `docker compose up -d`,
+the Postgres connection string via `dotnet user-secrets`, then `dotnet run` (the `Initial`
+migration is committed and applied on startup); `cd simulator && dotnet run` for fake
+telemetry; `cd dashboard && npm install && npm run dev` for the dashboard at
+`http://localhost:5173`; `cd firmware && pio run -e robot|camera -t upload` for the boards.
+The dashboard reads `dashboard/.env` (template `dashboard/.env.example`: `VITE_API_URL`,
+`VITE_CAM_URL`, `VITE_PAD_INVERT`). The README is the public, interview-facing
+description of the project: keep it in English and in step with features. Don't duplicate
+its steps here.

@@ -18,6 +18,11 @@
          .cs, but keep the Web SDK from scanning node_modules/dist as build content. -->
     <Content Remove="dashboard/**/*" />
     <None Remove="dashboard/**/*" />
+
+    <!-- ESP32 firmware (PlatformIO, C++). Not part of the .NET build; its .pio/ build
+         output can be large, so keep it out of Content/None too. -->
+    <Content Remove="firmware/**/*" />
+    <None Remove="firmware/**/*" />
   </ItemGroup>
 
   <ItemGroup>

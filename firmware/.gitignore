@@ -1,0 +1,6 @@
+# PlatformIO build output and editor state
+.pio/
+.vscode/
+
+# Real credentials — copy include/secrets.example.h instead
+include/secrets.h
