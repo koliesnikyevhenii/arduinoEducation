@@ -1,0 +1,5 @@
+# Portainer — Docker UI for the whole server (service in deploy/edge/compose.yaml).
+# Plain HTTP port 9000 inside the edge network; Caddy passes its WebSockets (console) through.
+http://portainer.home {
+	reverse_proxy portainer:9000
+}

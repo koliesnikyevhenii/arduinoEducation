@@ -21,6 +21,27 @@ services:
     networks:
       - edge
 
+  # Web UI for every container on the box: logs, restarts, stats, console.
+  # Reached only through Caddy (http://portainer.home), no published port.
+  # NOTE: the docker socket = root on the host. Fine on a home LAN; never expose it
+  # to the internet without auth in front.
+  portainer:
+    image: portainer/portainer-ce:lts
+    restart: unless-stopped
+    # Admin password is set from a file on first start only (deploy/remote-up.sh
+    # generates it in ~/edge/portainer_admin_password). Without it Portainer locks
+    # itself if nobody creates the admin within 5 minutes of the first start.
+    command: >
+      -H unix:///var/run/docker.sock
+      --admin-password-file /run/secrets/portainer_admin
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - portainer_data:/data
+      - ${HOME}/edge/portainer_admin_password:/run/secrets/portainer_admin:ro
+    networks:
+      edge:
+        aliases: [portainer]
+
 networks:
   edge:
     name: edge
@@ -28,3 +49,4 @@ networks:
 volumes:
   caddy_data:
   caddy_config:
+  portainer_data:
