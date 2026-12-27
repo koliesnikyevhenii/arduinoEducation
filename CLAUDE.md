@@ -129,9 +129,14 @@ Home-server state (as of 2026-12-12):
 - **Telemetry is persisted** in the server's Postgres (`pgdata` volume) with **no
   retention** — roughly 20 rows/s while the robot is on. It starts empty apart from a few
   simulator test rows (`kitchen`/`livingroom`); the dev PC's local DB was not migrated.
-- **Pending:** (1) reflash both boards — local `secrets.h` already points
-  `MQTT_BROKER_IP` at `192.168.0.25`, but the boards still carry the old `192.168.0.7`;
-  (2) a DHCP reservation for `192.168.0.25`, and ideally the camera, on the router;
+- **Boards reflashed 2026-12-12** to broker `192.168.0.25`, both verified on the broker:
+  robot `esp32-lesson30` (DevKit, CP2102 on COM3) sent telemetry over USB power, and the
+  camera `esp32cam-lesson26` (S3-CAM, CH340 on COM4) is now at **`192.168.0.11`**, not `.12`
+  (DHCP moved it). Next: a battery test drive. **Open issue:** the robot's `distance` was
+  `-1` on every sample. `pins.h` has `SONAR_ECHO 14`, but its comment describes GPIO39;
+  confirm the real wiring with the user before changing it.
+- **Pending:** (1) set the camera URL to `.11` (dashboard panel, or `CAM_URL` in the
+  server's `~/robot/.env` + redeploy) once its address is reserved; (2) a DHCP reservation for `192.168.0.25`, and ideally the camera, on the router;
   (3) make `robot.home` / `robot.rabbitmq` / `portainer.home` resolve on clients — the dev
   PC's hosts file has the first two, `portainer.home` still has to be added (admin shell);
   phones need router DNS; (4) optional: `remote-up.sh` never pulls newer images
